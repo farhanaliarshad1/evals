@@ -1,10 +1,16 @@
+from typing import Any
+
 from ...types.evaluation import EvaluationData, EvaluationOutput, InputT, OutputT
 from ...types.trace import Session, ToolExecutionSpan
 from ..evaluator import Evaluator
 
 
 class ToolCalled(Evaluator[InputT, OutputT]):
-    """Checks if a specific tool was called in the trajectory."""
+    """Checks if a specific tool was called in the trajectory.
+
+    The trajectory can be a `Session`, or a list of tool names or of dicts with a `name` key,
+    as returned by `extract_agent_tools_used`.
+    """
 
     def __init__(self, tool_name: str, name: str | None = None):
         super().__init__(name=name)
@@ -18,7 +24,7 @@ class ToolCalled(Evaluator[InputT, OutputT]):
         if isinstance(trajectory, Session):
             found = self._check_session(trajectory)
         elif isinstance(trajectory, list):
-            found = self.tool_name in trajectory
+            found = self._check_list(trajectory)
         else:
             return [
                 EvaluationOutput(
@@ -35,6 +41,9 @@ class ToolCalled(Evaluator[InputT, OutputT]):
                 reason=f"tool '{self.tool_name}' {'was called' if found else 'was not called'}",
             )
         ]
+
+    def _check_list(self, trajectory: list[Any]) -> bool:
+        return any((item.get("name") if isinstance(item, dict) else item) == self.tool_name for item in trajectory)
 
     def _check_session(self, session: Session) -> bool:
         for trace in session.traces:

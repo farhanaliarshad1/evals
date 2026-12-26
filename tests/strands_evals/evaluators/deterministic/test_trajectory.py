@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from strands_evals.evaluators.deterministic.trajectory import ToolCalled
+from strands_evals.extractors.tools_use_extractor import extract_agent_tools_used
 from strands_evals.types import EvaluationData
 from strands_evals.types.trace import (
     Session,
@@ -49,6 +50,27 @@ class TestToolCalled:
         data = EvaluationData(input="q", actual_trajectory=["search", "format"])
         results = evaluator.evaluate(data)
         assert results[0].score == 0.0
+        assert results[0].test_pass is False
+
+    @pytest.mark.parametrize(("tool_name", "expected"), [("calculator", True), ("search", False)])
+    def test_extracted_messages_trajectory(self, tool_name, expected):
+        messages = [
+            {
+                "role": "assistant",
+                "content": [{"toolUse": {"toolUseId": "1", "name": "calculator", "input": {"expression": "2+2"}}}],
+            },
+            {"role": "user", "content": [{"toolResult": {"toolUseId": "1", "content": [{"text": "4"}]}}]},
+        ]
+        data = EvaluationData(input="q", actual_trajectory=extract_agent_tools_used(messages))
+        results = ToolCalled(tool_name=tool_name).evaluate(data)
+        assert results[0].score == (1.0 if expected else 0.0)
+        assert results[0].test_pass is expected
+
+    def test_dict_trajectory_matches_only_the_tool_name(self):
+        evaluator = ToolCalled(tool_name="calculator")
+        trajectory = [{"name": "search", "input": {"name": "calculator"}, "tool_result": "calculator"}, {"input": {}}]
+        data = EvaluationData(input="q", actual_trajectory=trajectory)
+        results = evaluator.evaluate(data)
         assert results[0].test_pass is False
 
     def test_tool_found_in_session_trajectory(self):
